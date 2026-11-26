@@ -70,7 +70,7 @@ android {
                 configuredString(
                     "turboims.adApiBaseUrl",
                     "TURBOIMS_AD_API_BASE_URL",
-                    "https://leads.3jiezhiwai.com"
+                    ""
                 )
             )
         )

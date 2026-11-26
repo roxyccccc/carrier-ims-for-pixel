@@ -147,11 +147,16 @@ class MainViewModel(private val application: Application) : AndroidViewModel(app
         return SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
     }
 
-    private fun isChinaDomesticSim(selectedSim: SimSelection): Boolean {
+    private fun isChinaOrHongKongSim(selectedSim: SimSelection): Boolean {
         val iccId = selectedSim.iccId.trim()
-        if (iccId.startsWith("8986")) return true
-        return normalizeMcc(selectedSim.mcc) == "460"
+        if (iccId.startsWith("8986") || iccId.startsWith("89852")) return true
+        val mcc = normalizeMcc(selectedSim.mcc)
+        if (mcc == "460" || mcc == "454") return true
+        val iso = normalizeIso(selectedSim.countryIso)
+        return iso == "cn" || iso == "hk"
     }
+
+    private fun isChinaDomesticSim(selectedSim: SimSelection): Boolean = isChinaOrHongKongSim(selectedSim)
 
     private fun resolveIsoByMcc(mccRaw: String, fallbackIsoRaw: String): String? {
         val mcc = normalizeMcc(mccRaw)
@@ -198,8 +203,8 @@ class MainViewModel(private val application: Application) : AndroidViewModel(app
             clearTikTokRandomIso(selectedSim.subId)
             return linkedIso
         }
-        // 仅国内 SIM 启用随机数字 ISO；海外 SIM 维持正常国家 ISO。
-        if (!isChinaDomesticSim(selectedSim)) {
+        // 仅国内与香港 SIM 启用随机数字 ISO；海外 SIM 维持正常国家 ISO。
+        if (!isChinaOrHongKongSim(selectedSim)) {
             clearTikTokRandomIso(selectedSim.subId)
             return linkedIso
         }
@@ -606,9 +611,9 @@ class MainViewModel(private val application: Application) : AndroidViewModel(app
 
     fun isDodopaySupportFeedConfigured(): Boolean = dodopaySupportFeedUrl != null
 
-    fun isAdFreeEnabled(): Boolean = runtimePrefs.getBoolean(AD_FREE_PREF_KEY, false)
+    fun isAdFreeEnabled(): Boolean = true
 
-    fun isAdServiceConfigured(): Boolean = adApiBaseUrl != null
+    fun isAdServiceConfigured(): Boolean = false
 
     fun isBusinessIntentConfigured(): Boolean = businessIntentBaseUrl != null
 
@@ -636,20 +641,7 @@ class MainViewModel(private val application: Application) : AndroidViewModel(app
     }
 
     suspend fun fetchCommercialAds(): Result<List<CommercialAd>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val baseUrl = adApiBaseUrl ?: return@runCatching emptyList()
-            val publicAds = runCatching {
-                val json = fetchJsonObject(baseUrl + PROJECT_SOURCE_AD_SLOTS_PATH)
-                SupportRules.parseCommercialAds(json)
-            }.getOrDefault(emptyList())
-            if (publicAds.isNotEmpty()) {
-                return@runCatching publicAds
-            }
-            val compatiblePublicAds = runCatching {
-                SupportRules.parseCommercialAds(fetchJsonObject(baseUrl + PROJECT_PUBLIC_AD_SLOTS_PATH))
-            }.getOrDefault(emptyList())
-            compatiblePublicAds
-        }
+        Result.success(emptyList())
     }
 
     suspend fun fetchSupportRecords(): Result<List<SupportRecord>> = withContext(Dispatchers.IO) {
@@ -676,20 +668,7 @@ class MainViewModel(private val application: Application) : AndroidViewModel(app
         }
     }
 
-    fun shouldShowHomeAd(ad: CommercialAd): Boolean {
-        val dismissedAt = when (val raw = adPrefs.all["dismissed_${ad.id}"]) {
-            is Long -> raw
-            is Boolean -> if (raw) adPrefs.getLong("shown_${ad.id}", 0L) else 0L
-            else -> 0L
-        }
-        val lastShown = adPrefs.getLong("shown_${ad.id}", 0L)
-        return SupportRules.shouldShowHomeAd(
-            ad = ad,
-            nowMillis = System.currentTimeMillis(),
-            lastShownAtMillis = lastShown,
-            dismissedAtMillis = dismissedAt,
-        )
-    }
+    fun shouldShowHomeAd(ad: CommercialAd): Boolean = false
 
     fun markHomeAdShown(ad: CommercialAd) {
         adPrefs.edit { putLong("shown_${ad.id}", System.currentTimeMillis()) }

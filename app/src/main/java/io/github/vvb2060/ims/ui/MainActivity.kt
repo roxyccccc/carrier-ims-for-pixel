@@ -248,13 +248,17 @@ private fun switchFeatureCategoryOrder(feature: Feature): Int {
     }
 }
 
-private fun isChinaDomesticSim(sim: SimSelection?): Boolean {
+private fun isChinaOrHongKongSim(sim: SimSelection?): Boolean {
     if (sim == null || sim.subId < 0) return false
     val iccId = sim.iccId.trim()
-    if (iccId.startsWith("8986")) return true
+    if (iccId.startsWith("8986") || iccId.startsWith("89852")) return true
     val mcc = sim.mcc.filter { it.isDigit() }.take(3)
-    return mcc == "460"
+    if (mcc == "460" || mcc == "454") return true
+    val iso = sim.countryIso.trim().lowercase(Locale.US)
+    return iso == "cn" || iso == "hk"
 }
+
+private fun isChinaDomesticSim(sim: SimSelection?): Boolean = isChinaOrHongKongSim(sim)
 
 private fun displayCountryIso(sim: SimSelection): String {
     val rawIso = sim.countryIso.trim()
@@ -567,13 +571,8 @@ class MainActivity : BaseActivity() {
         }
         LaunchedEffect(Unit) {
             configBackups = viewModel.loadConfigBackups()
-            if (!adFreeEnabled) {
-                commercialAds = viewModel.fetchCommercialAds().getOrDefault(emptyList())
-                homeAdToShow = commercialAds.firstOrNull {
-                    it.placement == AdPlacement.HOME_POPUP && viewModel.shouldShowHomeAd(it)
-                }
-                homeAdToShow?.let { viewModel.markHomeAdShown(it) }
-            }
+            commercialAds = emptyList()
+            homeAdToShow = null
         }
         LaunchedEffect(selectedTab) {
             if (selectedTab != MainTab.SUPPORT || !viewModel.isDodopaySupportFeedConfigured()) {
@@ -1355,11 +1354,7 @@ class MainActivity : BaseActivity() {
                         adsConfigured = viewModel.isAdServiceConfigured(),
                         businessIntentConfigured = viewModel.isBusinessIntentConfigured(),
                         businessIntentSubmitting = submittingBusinessIntent,
-                        cooperationAds = if (adFreeEnabled) {
-                            emptyList()
-                        } else {
-                            commercialAds.filter { it.placement == AdPlacement.COOPERATION_CARD }
-                        },
+                        cooperationAds = emptyList(),
                         businessContactText = BuildConfig.BUSINESS_CONTACT_TEXT,
                         businessContactUrl = BuildConfig.BUSINESS_CONTACT_URL,
                         onOpenAd = { ad ->
@@ -1893,7 +1888,7 @@ private fun ExtraToolsPage(
     onRestoreBackup: (ConfigBackupSnapshot) -> Unit,
     onDeleteBackup: (ConfigBackupSnapshot) -> Unit,
 ) {
-    val isDomestic = isChinaDomesticSim(selectedSim)
+    val isDomestic = isChinaOrHongKongSim(selectedSim)
     if (shizukuStatus != ShizukuStatus.READY) {
         SimpleMessageCard(
             title = stringResource(R.string.extra_requires_shizuku_title),
@@ -2629,11 +2624,10 @@ private fun CooperationPage(
                     Text(stringResource(R.string.business_contact_action))
                 }
             }
-            if (!adsConfigured) {
-                Text(stringResource(R.string.ads_service_not_configured), fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
-            }
-            cooperationAds.forEach { ad ->
-                CommercialAdInlineCard(ad = ad, onOpen = { onOpenAd(ad) })
+            if (cooperationAds.isNotEmpty()) {
+                cooperationAds.forEach { ad ->
+                    CommercialAdInlineCard(ad = ad, onOpen = { onOpenAd(ad) })
+                }
             }
         }
     }
@@ -3591,7 +3585,7 @@ fun FeaturesCard(
 
             val showFeatures = Feature.entries.toMutableList().apply {
                 removeAll { it.valueType == FeatureValueType.STRING }
-                if (!showTikTokFix || isSelectAllSim || !isChinaDomesticSim(selectedSim)) {
+                if (!showTikTokFix || isSelectAllSim || !isChinaOrHongKongSim(selectedSim)) {
                     remove(Feature.TIKTOK_NETWORK_FIX)
                 }
             }
